@@ -13,7 +13,7 @@ Hỗ trợ 2 chế độ:
 
 from storage.index.bplus_tree.bplus_tree import BPlusTree
 from storage.index.bplus_tree.key_codec import KeyCodec
-from storage.constants import INVALID_PAGE_ID
+from storage.constants import INVALID_PAGE_ID, PageType
 
 
 class IndexIterator:
@@ -68,7 +68,7 @@ class IndexIterator:
         current_id = self.tree.root_page_id
         while True:
             node = self.tree._fetch_node(current_id)
-            if node.is_leaf:
+            if node.page_type == PageType.BPLUS_TREE_LEAF_PAGE:
                 self.buffer_pool_manager.unpin_page(current_id, False)
                 return current_id
             child_id = node.get_child(0)

@@ -79,7 +79,6 @@ class LeafPage(BPlusTreePage):
             BASE_HEADER_FORMAT,
             PageType.BPLUS_TREE_LEAF_PAGE,
             page.page_id,
-            1,  # is_leaf = True
             INVALID_PAGE_ID,  # parent_page_id
             0,  # num_keys
             num_key_columns,
