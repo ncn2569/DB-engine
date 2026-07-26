@@ -77,8 +77,7 @@ class CostModel:
 
     # --------- helper ---------
     def _blocks(self, plan: PhysicalPlan) -> float:
-        """So block output cua mot subplan.
-
+        """Quy về blocks - đơn vị chung để đo cost I/O chính xác
         Bang goc va ket qua trung gian dung chung cong thuc: b = ceil(card * width / BLOCK).
         Day la ly do PhysicalPlan phai luu est_width.
         """

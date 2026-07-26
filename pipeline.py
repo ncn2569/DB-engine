@@ -98,12 +98,20 @@ def run(sql: str, with_index: bool, note: str):
 
 
 if __name__ == "__main__":
+    SCAN = "SELECT users.uid FROM users WHERE users.uid = 5"
     JOIN = "SELECT users.uid, orders.oid FROM users JOIN orders ON users.uid = orders.buyer"
-    WHERE = (
+    JOIN_WHERE = (
         "SELECT users.uid, orders.oid FROM users JOIN orders "
         "ON users.uid = orders.buyer WHERE users.age = 30"
     )
 
-    run(JOIN,  with_index=False, note="Khong index -> mong doi HASH join")
-    run(JOIN,  with_index=True,  note="Co index tren khoa join -> mong doi MERGE join (tai dung order)")
-    run(WHERE, with_index=True,  note="Them WHERE -> PhysicalFilter boc tren, GIU order cua merge join")
+    # Base case: chon access path theo predicate + index.
+    run(SCAN, with_index=True,  note="uid=5, uid CO index -> INDEX scan (re hon, card=1)")
+    run(SCAN, with_index=False, note="uid=5, KHONG index -> SEQUENTIAL scan")
+
+    # Join: chon thuat toan join theo cost (thu tu join giu nguyen).
+    run(JOIN, with_index=False, note="Join thuan -> chon thuat toan join re nhat theo cost")
+
+    # Predicate pushdown: WHERE don-bang duoc day xuong scan -> giam so dong vao join.
+    run(JOIN_WHERE, with_index=True,
+        note="WHERE age=30 day xuong scan users (card 20000->250) -> join re di")
