@@ -14,6 +14,7 @@ from .boundnode import (
     BoundSelectStmt,
     BoundSubquery,
     BoundTableRef,
+    BoundStmt
 )
 from .sql_ast import (
     BinaryExp,
@@ -42,7 +43,7 @@ class Binder:
         self.current_scope: dict[str, TableInfo] = {}
         self.old_scope: list[dict[str, TableInfo]] = []
 
-    def bind(self, stmt: Stmt):
+    def bind(self, stmt: Stmt) -> BoundStmt:
         return self.bind_select(stmt)
 
     def bind_select(self, stmt: SelectStmt) -> BoundSelectStmt:

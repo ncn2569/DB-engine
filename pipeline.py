@@ -10,7 +10,6 @@ Chay:  python pipeline.py    (tu thu muc d:\\DB-engine)
 
 Xem docs/PIPELINE.md de biet kien truc va cai con thieu.
 """
-
 from src.common.interface import (
     ColsInfo,
     ColsStatistic,

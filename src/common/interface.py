@@ -17,9 +17,10 @@ BLOCK_SIZE = 4096
 # Map kieu cot -> so bytes, de tinh `l` (kich thuoc mot dong).
 TYPE_SIZE = {
     "int": 4,
+    "bigint": 8,
+    "float": 8,
     "bool": 1,
-    "varchar": 8,   # tam thoi; varchar do dai thay doi -> se tinh ky sau
-    "double": 8,
+    "varchar": 8 # làm tạm trước
 }
 
 

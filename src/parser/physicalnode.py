@@ -92,3 +92,11 @@ class PhysicalFilter(PhysicalPlan):
     child: PhysicalPlan
     predicate: BoundExp
     typ: str = "Filter"
+
+
+@dataclass
+class PhysicalProjection(PhysicalPlan):
+
+    child: PhysicalPlan
+    expression: list[BoundExp]
+    typ: str = "Projection"

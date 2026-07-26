@@ -7,7 +7,7 @@
 """
 
 from src.common.cost_model import CostModel
-from src.common.interface import ICataLogReader
+from src.common.interface import ICataLogReader, col_size
 from src.parser.boundnode import BoundBinaryExp, BoundColumnsRef, BoundExp, BoundLiteral
 from src.parser.physicalnode import (
     PhysicalFilter,
@@ -18,6 +18,7 @@ from src.parser.physicalnode import (
     PhysicalPlan,
     PhysicalSequentialScan,
     PhysicalSort,
+    PhysicalProjection
 )
 from src.parser.planner import (
     LogicalFilter,
@@ -39,7 +40,15 @@ class PhysicalOptimizer:
     # ============================ dispatch theo loai node ============================
     def _build(self, node) -> PhysicalPlan:
         if isinstance(node, LogicalProjection):
-            return self._build(node.child)          # chua co PhysicalProjection
+            child = self._build(node.child)
+            return PhysicalProjection(
+                child.est_cost,
+                child.est_cardinality,
+                self._projection_width(node.columns),
+                child.order,
+                child=child,
+                expression = node.columns
+            )         
         if isinstance(node, LogicalFilter):
             preds, inner = self._peel_filters(node)          # boc chuoi filter lien tiep
             if isinstance(inner, LogicalScan):
@@ -61,8 +70,19 @@ class PhysicalOptimizer:
             return self._build_scan(node,[])
         raise ValueError(f"Node chua ho tro: {type(node).__name__}")
 
+    # ============================ PROJECTION ============================
+    def _projection_width(self, expression) -> float:
+        """Bytes/dong sau projection = tong size cac cot duoc chon."""
+        width = 0
+        for e in expression:
+            if isinstance(e, BoundColumnsRef):
+                width +=col_size(e.col_info.column_type)
+            else:
+                width += 8
+        return width
+
+
     # ============================ FILTER ============================
-        
     def _peel_filters(self, node):
         """Boc chuoi LogicalFilter lien tiep -> (list predicate, node that ben duoi)."""
         preds = []
@@ -117,7 +137,6 @@ class PhysicalOptimizer:
         
         # Hash / merge chi khi co equi-join.
         equi = self._equi_key(condition, node.left, node.right)
-        print("ncn 1 ",equi)
         if equi is None:
             return best # nếu không có equi key thì chỉ thực hiện được nestted join
         left_key, right_key = equi
@@ -140,7 +159,6 @@ class PhysicalOptimizer:
 
     def _ensure_order(self, plan: PhysicalPlan, key: tuple[int, int]) -> PhysicalPlan:
         """plan sorted theo key roi thi dung nguyen; chua thi boc Sort (enforcer)."""
-        print("ncn :", plan.order, plan)
         if len(plan.order) > 0 and plan.order[0] == key:
             
             return plan
