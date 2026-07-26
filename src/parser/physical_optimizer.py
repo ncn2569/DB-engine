@@ -34,86 +34,90 @@ class PhysicalOptimizer:
         self.cost = CostModel(catalog)
 
     def optimize(self, plan: LogicalOperator) -> PhysicalPlan:
-        # [] = danh sach predicate don-bang co the day xuong scan (tich luy khi di xuong)
-        return self._build(plan, [])
+        return self._build(plan)
 
     # ============================ dispatch theo loai node ============================
-    def _build(self, node, pushed: list[BoundExp]) -> PhysicalPlan:
+    def _build(self, node) -> PhysicalPlan:
         if isinstance(node, LogicalProjection):
-            return self._build(node.child, pushed)          # chua co PhysicalProjection
+            return self._build(node.child)          # chua co PhysicalProjection
         if isinstance(node, LogicalFilter):
-            return self._build_filter(node, pushed)
+            preds, inner = self._peel_filters(node)          # boc chuoi filter lien tiep
+            if isinstance(inner, LogicalScan):
+                return self._build_scan(inner, preds)        # don-bang -> fuse vao scan
+            if isinstance(inner, LogicalJoin):
+                return self._build_join(inner, preds)        # da-bang -> residual o join
+            child = self._build(inner)                       # fallback: filter tren node khac
+            predicate = self._conjunction(preds)
+            # nếu là node khác
+            return PhysicalFilter(
+                child.est_cost,
+                child.est_cardinality * self._selectivity(predicate),
+                child.est_width, child.order,
+                child=child, predicate=predicate,
+            )
         if isinstance(node, LogicalJoin):
-            return self._build_join(node, pushed)
+            return self._build_join(node,[])
         if isinstance(node, LogicalScan):
-            return self._build_scan(node, pushed)
+            return self._build_scan(node,[])
         raise ValueError(f"Node chua ho tro: {type(node).__name__}")
 
     # ============================ FILTER ============================
-    def _build_filter(self, node: LogicalFilter, pushed) -> PhysicalPlan:
-        """Tach predicate: don-bang -> day xuong scan; da-bang -> boc PhysicalFilter."""
-        single, multi = [], []
-        for p in self._split_and(node.predicate):
-            (single if len(self._tables(p)) == 1 else multi).append(p)
-
-        child = self._build(node.child, pushed + single)    # day predicate don-bang xuong
-
-        if not multi:
-            return child                                     # het predicate -> khong can node Filter
-        predicate = self._conjunction(multi)
-        return PhysicalFilter(
-            est_cost=child.est_cost,                         # loc tren luong ra, ~ khong them I/O
-            est_cardinality=child.est_cardinality * self._selectivity(predicate),
-            est_width=child.est_width,
-            order=child.order,                               # filter GIU order
-            child=child,
-            predicate=predicate,
-        )
-
+        
+    def _peel_filters(self, node):
+        """Boc chuoi LogicalFilter lien tiep -> (list predicate, node that ben duoi)."""
+        preds = []
+        while isinstance(node, LogicalFilter):
+            preds.append(node.predicate)
+            node = node.child
+        return preds, node
     # ============================ SCAN (base case) ============================
-    def _build_scan(self, node: LogicalScan, pushed) -> PhysicalPlan:
+    def _build_scan(self, node: LogicalScan, predicates) -> PhysicalPlan:
         """Chon access path re nhat; cardinality = n * selectivity(predicate cua bang)."""
         info = node.table.table_info
         table_id = info.table_id
         width = self.catalog.tuple_size(table_id)
 
         # predicate cua RIENG bang nay (da duoc day xuong)
-        mine = [p for p in pushed if self._tables(p) == {table_id}]
         cardinality = self.catalog.row_count(table_id)
-        for p in mine:
+        for p in predicates:
             cardinality *= self._selectivity(p)
+        predicate = self._conjunction(predicates)
 
         # Ung vien 1: sequential scan - doc het block, output cardinality da giam, khong order.
         seq_cost, _, _ = self.cost.seq_scan(table_id)
-        best = PhysicalSequentialScan(seq_cost, cardinality, width, (), table_id)
+        best = PhysicalSequentialScan(seq_cost, cardinality, width, (), table_id, predicate)
 
         # Ung vien 2: index scan tren predicate điều kiện (cot = hang và cot co index).
         # Index scan chi doc phan khop -> co the RE hon seq scan (thang ve cost, khong
         # chi ve order). Cac predicate don-bang khac coi nhu loc kem khi scan.
-        for p in mine:
+        for p in predicates:
             col = self._indexable_column(p, table_id)
             if col is not None and self.catalog.check_index(table_id, col.id):
                 idx_cost, _, _ = self.cost.index_scan(table_id, self._selectivity(p))
                 if idx_cost < best.est_cost:
                     best = PhysicalIndexScan(
-                        idx_cost, cardinality, width, ((table_id, col.id),), table_id
+                        idx_cost, cardinality, width, ((table_id, col.id),), table_id, predicate
                     )
         return best
 
     # ============================ JOIN (giu nguyen thu tu) ============================
-    def _build_join(self, node: LogicalJoin, pushed) -> PhysicalPlan:
+    def _build_join(self, node: LogicalJoin, residual) -> PhysicalPlan:
         """Chon thuat toan join re nhat cho DUNG join nay (khong doi trai/phai)."""
-        left = self._build(node.left, pushed)
-        right = self._build(node.right, pushed)
-        condition = node.condition
-        out_card = left.est_cardinality * right.est_cardinality * self._selectivity(condition)
+        left = self._build(node.left)
+        right = self._build(node.right)
 
+        parts = ([node.condition] if node.condition else []) + residual
+        condition = self._conjunction(parts)
+        out_card = left.est_cardinality * right.est_cardinality * self._selectivity(node.condition)
+        for p in residual:
+            out_card *= self._selectivity(p)
         # Nested loop: dung duoc cho moi kieu; giu order ve trai (outer).
         cost, card, width = self.cost.nested_loop(left, right, out_card)
         best = PhysicalNestedJoin(cost, card, width, left.order, left, right, condition)
-
+        
         # Hash / merge chi khi co equi-join.
         equi = self._equi_key(condition, node.left, node.right)
+        print("ncn 1 ",equi)
         if equi is None:
             return best # nếu không có equi key thì chỉ thực hiện được nestted join
         left_key, right_key = equi
@@ -136,7 +140,9 @@ class PhysicalOptimizer:
 
     def _ensure_order(self, plan: PhysicalPlan, key: tuple[int, int]) -> PhysicalPlan:
         """plan sorted theo key roi thi dung nguyen; chua thi boc Sort (enforcer)."""
+        print("ncn :", plan.order, plan)
         if len(plan.order) > 0 and plan.order[0] == key:
+            
             return plan
         cost, card, width = self.cost.sort(plan)
         return PhysicalSort(cost, card, width, (key,), plan, (key,))
@@ -190,8 +196,7 @@ class PhysicalOptimizer:
             ):
                 lt, rt = c.left.col_info.table_id, c.right.col_info.table_id
                 if lt in left_tables and rt in right_tables:
-                    # luôn trả về khóa của nhánh trái, nhánh phải join
-                    return (lt, c.left.col_info.id), (rt, c.right.col_info.id)           
+                    return (lt, c.left.col_info.id), (rt, c.right.col_info.id)
                 if rt in left_tables and lt in right_tables:
                     return (rt, c.right.col_info.id), (lt, c.left.col_info.id)
         return None
@@ -265,7 +270,7 @@ if __name__ == "__main__":
             1: TableStatistic(1, num_rows=20000, indexed_cols=frozenset({1}),   # index tren uid
                cols=[ColsStatistic(V=20000, col_id=1, col_name="uid"),
                      ColsStatistic(V=80,    col_id=2, col_name="age")]),
-            2: TableStatistic(2, num_rows=20000, indexed_cols=frozenset(),
+            2: TableStatistic(2, num_rows=20000, indexed_cols=frozenset({2}),
                cols=[ColsStatistic(V=20000, col_id=1, col_name="oid"),
                      ColsStatistic(V=10000, col_id=2, col_name="buyer")]),
         },

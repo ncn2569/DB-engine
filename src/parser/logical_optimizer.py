@@ -21,7 +21,7 @@ class OptimizeException(Exception):
 
 
 
-class Loigcal_Optimizer:
+class LoigcalOptimizer:
     def __init__(self, statistic_catalog: ICataLogReader):
         self.stats = statistic_catalog  # Cost otimize place holder
 
@@ -133,5 +133,5 @@ class Loigcal_Optimizer:
 
 
 if __name__ == "__main__":
-    ncn = Loigcal_Optimizer()
+    ncn = LoigcalOptimizer()
     # print(ncn.optimize(plan))

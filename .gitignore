@@ -1,0 +1,6 @@
+venv/
+requirements.txt
+docs/
+roadmap.txt
+.kiro/
+__pycache__/
