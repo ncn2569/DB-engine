@@ -24,7 +24,7 @@ from src.parser.parser import Parser
 from src.parser.physicalnode import PhysicalPlan
 from src.parser.physical_optimizer import PhysicalOptimizer
 from src.parser.planner import Planner
-
+from src.parser.logical_optimizer import LoigcalOptimizer
 
 # ============================ catalog mock ============================
 def build_catalog(with_index: bool) -> SangCataLogReader:
@@ -84,7 +84,8 @@ def run(sql: str, with_index: bool, note: str):
     ast = Parser(tokens).parse()
     bound = Binder(catalog).bind(ast)
     logical = Planner().create_plan(bound)
-    physical = PhysicalOptimizer(catalog).optimize(logical)
+    logic_plan = LoigcalOptimizer(catalog).optimize(logical)
+    physical = PhysicalOptimizer(catalog).optimize(logic_plan)
 
     print("=" * 68)
     print(f"SQL : {sql.strip()}")

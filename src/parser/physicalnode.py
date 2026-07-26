@@ -26,6 +26,7 @@ class PhysicalSequentialScan(PhysicalPlan):
     """Quet tuan tu ca bang (heap). Output KHONG co thu tu -> order = ()."""
 
     table_id: int
+    predicate: BoundExp | None
     typ: str = "Sequential"
 
 
@@ -34,6 +35,7 @@ class PhysicalIndexScan(PhysicalPlan):
     """Doc theo index -> output DA sort theo khoa index (order "mien phi")."""
 
     table_id: int
+    predicate: BoundExp | None
     typ: str = "Index"
 
 
