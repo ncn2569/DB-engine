@@ -8,10 +8,6 @@ Hai nguyen tac xuyen suot:
      block cua ket qua trung gian suy tu (cardinality * width) -> _blocks().
   2. Cost la TICH LUY: cost(node) = cost(cac con) + cost cuc bo cua node.
      Nho vay DP so sanh tong cost ca subplan, khong so cost le tung node.
-
-Cong thuc la mo hinh xap xi (giao trinh Silberschatz), du de so sanh tuong doi
-giua cac plan, khong phai du doan thoi gian that. Nhieu cho da don gian hoa
-(bo overhead hash, bo tham so buffer khi sort, index scan chua xet clustered).
 """
 
 import math
@@ -25,20 +21,14 @@ class CostModel:
         self.catalog = catalog
 
     # --------- Access paths (la) ---------
-    def seq_scan(self, table_id: int) -> tuple[float, float, float]:
+    def seq_scan(self, table_id: int) -> float:
         """Quet tuan tu: doc het moi block -> cost = b."""
-        num_rows = self.catalog.row_count(table_id)
-        width = self.catalog.tuple_size(table_id)
-        cost = self.catalog.block_count(table_id)
-        return cost, num_rows, width
+        return self.catalog.block_count(table_id)
 
-    def index_scan(self, table_id: int, selectivity: float) -> tuple[float, float, float]:
+    def index_scan(self, table_id: int, selectivity: float) -> float:
         """Index scan: chi doc phan khop predicate -> cost = ceil(b * selectivity)."""
-        num_rows = self.catalog.row_count(table_id)
-        width = self.catalog.tuple_size(table_id)
         block = self.catalog.block_count(table_id)
-        cost = max(1, math.ceil(block * selectivity))
-        return cost, num_rows, width
+        return max(1, math.ceil(block * selectivity))
 
     # --------- Joins (cost = con trai + con phai + cuc bo) ---------
     def nested_loop(

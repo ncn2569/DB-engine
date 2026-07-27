@@ -138,11 +138,15 @@ def main() -> None:
             table_schemas={1: CUSTOMERS_SCHEMA, 2: ORDERS_SCHEMA},
         )
 
-        run_sql("SELECT customers.id FROM customers", catalog, adapter, engine)
-        run_sql("SELECT customers.id FROM customers WHERE customers.age = 28",
-                catalog, adapter, engine)
-        run_sql("SELECT customers.id, customers.full_name, orders.total FROM customers JOIN orders "
-                "ON customers.id = orders.customer_id", catalog, adapter, engine)
+        string_sql ="""
+        SELECT id, order_id
+        FROM customers 
+        JOIN orders 
+        ON customers.id = orders.customer_id
+        where id = 3
+        """
+
+        run_sql(string_sql, catalog, adapter, engine)
 
 if __name__ == "__main__":
     main()

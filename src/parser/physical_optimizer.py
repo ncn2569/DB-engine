@@ -46,15 +46,15 @@ class PhysicalOptimizer:
                 child.est_cardinality,
                 self._projection_width(node.columns),
                 child.order,
-                child=child,
-                expression = node.columns
+                expression = node.columns,
+                child=child
             )         
         if isinstance(node, LogicalFilter):
             preds, inner = self._peel_filters(node)          # boc chuoi filter lien tiep
             if isinstance(inner, LogicalScan):
                 return self._build_scan(inner, preds)        # don-bang -> fuse vao scan
             if isinstance(inner, LogicalJoin):
-                return self._build_join(inner, preds)        # da-bang -> residual o join
+                return self._build_join(inner, preds)        # da-bang -> giu lai o join
             child = self._build(inner)                       # fallback: filter tren node khac
             predicate = self._conjunction(preds)
             # nếu là node khác
@@ -76,9 +76,9 @@ class PhysicalOptimizer:
         width = 0
         for e in expression:
             if isinstance(e, BoundColumnsRef):
-                width +=col_size(e.col_info.column_type)
+                width += col_size(e.col_info.column_type)
             else:
-                width += 8
+                raise NotImplementedError("Chưa hỗ trợ project cái khác tham chiếu cột")
         return width
 
 
@@ -104,16 +104,16 @@ class PhysicalOptimizer:
         predicate = self._conjunction(predicates)
 
         # Ung vien 1: sequential scan - doc het block, output cardinality da giam, khong order.
-        seq_cost, _, _ = self.cost.seq_scan(table_id)
+        seq_cost = self.cost.seq_scan(table_id)
         best = PhysicalSequentialScan(seq_cost, cardinality, width, (), table_id, predicate)
 
         # Ung vien 2: index scan tren predicate điều kiện (cot = hang và cot co index).
         # Index scan chi doc phan khop -> co the RE hon seq scan (thang ve cost, khong
         # chi ve order). Cac predicate don-bang khac coi nhu loc kem khi scan.
         for p in predicates:
-            col = self._indexable_column(p, table_id)
-            if col is not None and self.catalog.check_index(table_id, col.id):
-                idx_cost, _, _ = self.cost.index_scan(table_id, self._selectivity(p))
+            col = self._indexable_column(p, table_id) # check xem có theo formcot = hang k
+            if col is not None and self.catalog.check_index(table_id, col.id): # check xem cot đó có idx k
+                idx_cost = self.cost.index_scan(table_id, self._selectivity(p))
                 if idx_cost < best.est_cost:
                     best = PhysicalIndexScan(
                         idx_cost, cardinality, width, ((table_id, col.id),), table_id, predicate
@@ -160,7 +160,6 @@ class PhysicalOptimizer:
     def _ensure_order(self, plan: PhysicalPlan, key: tuple[int, int]) -> PhysicalPlan:
         """plan sorted theo key roi thi dung nguyen; chua thi boc Sort (enforcer)."""
         if len(plan.order) > 0 and plan.order[0] == key:
-            
             return plan
         cost, card, width = self.cost.sort(plan)
         return PhysicalSort(cost, card, width, (key,), plan, (key,))
@@ -171,7 +170,8 @@ class PhysicalOptimizer:
         if pred is None: # không có điều kiện lọc
             return 1.0
         if isinstance(pred, BoundBinaryExp) and pred.op == "AND":
-            return self._selectivity(pred.left) * self._selectivity(pred.right) # nhân selectivity 2 vế
+            # nhân selectivity 2 vế
+            return self._selectivity(pred.left) * self._selectivity(pred.right) 
         if isinstance(pred, BoundBinaryExp) and pred.op == "=":
             left, right = pred.left, pred.right
             # col = col  (equi-join)  -> 1 / max(V)
@@ -184,7 +184,7 @@ class PhysicalOptimizer:
             if isinstance(col, BoundColumnsRef):
                 v = self.catalog.distinct_values(col.col_info.table_id, col.name)
                 return 1.0 / (v or 1)
-        return 1.0 / 3.0   # xấp xỉ có phép so sánh khác, giả định filter còn 1/3                                  
+        return 1.0 / 3.0   # xấp xỉ các phép so sánh khác phép = , giả định filter còn 1/3                                  
 
     def _indexable_column(self, pred, table_id):
         """Tra ColsInfo neu pred la `cot = hang` tren bang nay (dung duoc index), else None."""
@@ -203,9 +203,9 @@ class PhysicalOptimizer:
         """Tra (khoa_trai, khoa_phai) cua equi-join noi hai nhanh, hoac None."""
         if condition is None:
             return None
-        left_tables = self._logical_tables(left_node)
-        right_tables = self._logical_tables(right_node)
-        for c in self._split_and(condition):
+        left_extract_table_id_columnsref = self._extract_table_id_operator(left_node)
+        right_extract_table_id_columnsref = self._extract_table_id_operator(right_node)
+        for c in self._split_predicate(condition):
             if (
                 isinstance(c, BoundBinaryExp)
                 and c.op == "="
@@ -213,35 +213,39 @@ class PhysicalOptimizer:
                 and isinstance(c.right, BoundColumnsRef)
             ):
                 lt, rt = c.left.col_info.table_id, c.right.col_info.table_id
-                if lt in left_tables and rt in right_tables:
+                if lt in left_extract_table_id_columnsref and rt in right_extract_table_id_columnsref:
                     return (lt, c.left.col_info.id), (rt, c.right.col_info.id)
-                if rt in left_tables and lt in right_tables:
+                if rt in left_extract_table_id_columnsref and lt in right_extract_table_id_columnsref:
                     return (rt, c.right.col_info.id), (lt, c.left.col_info.id)
         return None
 
-    def _logical_tables(self, node) -> set:
+    def _extract_table_id_operator(self, node) -> set:
         """Tap table_id xuat hien trong mot nhanh logical."""
         if isinstance(node, LogicalScan):
             return {node.table.table_info.table_id}
-        tables = set()
-        for attr in ("left", "right", "child"):
-            child = getattr(node, attr, None)
-            if child is not None and hasattr(child, "__dataclass_fields__"):
-                tables |= self._logical_tables(child)
-        return tables
+        if isinstance(node, LogicalJoin):
+            return self._extract_table_id_operator(
+                node.left
+            ) | self._extract_table_id_operator(node.right)
+        child = getattr(node, "child", None)
+        if child is not None:
+            return self._extract_table_id_operator(child)
+        return set()
 
-    def _tables(self, exp) -> set:
+    def _extract_table_id_columnsref(self, exp) -> set:
         """Tap table_id ma mot bieu thuc dung toi."""
         if isinstance(exp, BoundColumnsRef):
             return {exp.col_info.table_id}
         if isinstance(exp, BoundBinaryExp):
-            return self._tables(exp.left) | self._tables(exp.right)
+            return self._extract_table_id_columnsref(
+                exp.left
+            ) | self._extract_table_id_columnsref(exp.right)
         return set()
 
-    def _split_and(self, pred) -> list[BoundExp]:
+    def _split_predicate(self, pred) -> list[BoundExp]:
         """Tach chuoi AND thanh cac menh de rieng ([pred] neu khong phai AND)."""
         if isinstance(pred, BoundBinaryExp) and pred.op == "AND":
-            return self._split_and(pred.left) + self._split_and(pred.right)
+            return self._split_predicate(pred.left) + self._split_predicate(pred.right)
         return [pred]
 
     def _conjunction(self, preds) -> BoundExp | None:
@@ -304,13 +308,15 @@ if __name__ == "__main__":
 
     join_cond = BoundBinaryExp("bool", "=", uid_ref, buyer_ref)  # users.uid = orders.buyer
     where_cond = BoundBinaryExp("bool", "=", uid_ref, BoundLiteral("int", 5))  # users.uid = 5
-
+    # temp = LogicalFilter(predicate = BoundBinaryExp("bool", "=", uid_ref, BoundLiteral("int", 7)), child = LogicalScan(BoundTableRef("users", users_info)))
+    
     logical = LogicalProjection(
         columns=[uid_ref, oid_ref],
         child=LogicalFilter(
             predicate=where_cond,
             child=LogicalJoin(
                 left=LogicalScan(BoundTableRef("users", users_info)),
+                # left=temp,
                 right=LogicalScan(BoundTableRef("orders", orders_info)),
                 condition=join_cond,
                 type="INNER",

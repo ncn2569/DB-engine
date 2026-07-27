@@ -142,6 +142,16 @@ class SangCataLogReader(ICataLogReader):
 
     def check_index(self, table_id: int, column_id: int) -> bool:
         stat = self.stats.get(table_id)
+
+        table_info = self._by_id.get(table_id)
+        table_pk = table_info.primary_key
+        if stat is None or table_info is None:
+            return False
+            
+        for c in table_info.columns:
+            if table_pk == c.feature and column_id == c.id:
+                return True # primary key thì đúng
+
         return stat is not None and column_id in stat.indexed_cols
 
     def tuple_size(self, table_id: int) -> int:

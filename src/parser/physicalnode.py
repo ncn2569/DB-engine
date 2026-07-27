@@ -97,6 +97,6 @@ class PhysicalFilter(PhysicalPlan):
 @dataclass
 class PhysicalProjection(PhysicalPlan):
 
-    child: PhysicalPlan
     expression: list[BoundExp]
+    child: PhysicalPlan
     typ: str = "Projection"
