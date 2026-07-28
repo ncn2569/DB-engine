@@ -1,4 +1,5 @@
-"""dịch physical plan của nguyên sang plan node của sáng, cách này không giữ được feature
+"""
+dịch physical plan của nguyên sang plan node của sáng, cách này không giữ được feature
 của nguyên nhưng mà đây là cách nhanh nhất để ghép code lại :)))
     Hash join / Merge join  -> Nested loop join
     Index scan              -> Sequential scan
@@ -96,7 +97,7 @@ class ExecutorAdapter:
             )
             return node, columns
         if isinstance(plan, PhysicalSort):
-            return self._convert(plan.child)
+            return self._convert(plan.child) # skip
 
         raise NotImplementedError(f"Chua dich duoc node: {type(plan).__name__}")
 

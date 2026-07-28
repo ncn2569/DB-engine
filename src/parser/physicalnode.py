@@ -13,13 +13,18 @@ from src.parser.boundnode import BoundExp
 class PhysicalPlan:
     """Base cho moi node vat ly. Cac field uoc luong chay tu duoi len cay."""
 
-    est_cost: float                       # cost TICH LUY ca cay con (don vi: block I/O)
-    est_cardinality: float                # so dong output uoc luong
-    est_width: float                      # bytes/dong output -> suy ra so block trung gian
-    order: tuple[tuple[int, int], ...]    # output dang sort theo chuoi cot; () = khong thu tu
+    est_cost: float  # cost TICH LUY ca cay con (don vi: block I/O)
+    est_cardinality: float  # so dong output uoc luong
+    est_width: float  # bytes/dong output -> suy ra so block trung gian
+    order: tuple[
+        tuple[int, int], ...
+    ]  # output dang sort theo chuoi cot; () = khong thu tu
+    # ban đầu định để làm dp[{A,B}][((1,1),(1,2))] = plan rẻ nhất để giải quyết
+    # join order nhưng hiện tại chưa có hỗ trợ nên để tạm để xét các cột đã sort.
 
 
 # Cung mot bang nhung nhieu cach doc; khac nhau o cost va order sinh ra.
+
 
 @dataclass
 class PhysicalSequentialScan(PhysicalPlan):
@@ -40,6 +45,7 @@ class PhysicalIndexScan(PhysicalPlan):
 
 
 # `condition` = toan bo dieu kien noi (equi + residual), executor se danh gia.
+
 
 @dataclass
 class PhysicalNestedJoin(PhysicalPlan):
@@ -71,12 +77,11 @@ class PhysicalMergeJoin(PhysicalPlan):
     typ: str = "Merge"
 
 
-
 @dataclass
 class PhysicalSort(PhysicalPlan):
     """Enforcer: EP ra mot order khi khong access path/join nao cho san.
 
-    Dung khi merge join can input sorted ma con chua co, hoac cho ORDER BY.
+    Dung khi merge join can input sorted ma con chua co.
     output order = sort_key.
     """
 
@@ -96,7 +101,6 @@ class PhysicalFilter(PhysicalPlan):
 
 @dataclass
 class PhysicalProjection(PhysicalPlan):
-
     expression: list[BoundExp]
     child: PhysicalPlan
     typ: str = "Projection"

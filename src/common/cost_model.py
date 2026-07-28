@@ -2,12 +2,6 @@
 Nhan thong ke (qua catalog) + cac subplan con, tra ve bo ba:
     (est_cost, est_cardinality, est_width)
 Thuan metadata, khong dung du lieu that.
-
-Hai nguyen tac xuyen suot:
-  1. Cost do bang BLOCK I/O. Muon so sanh cac operator thi phai cung don vi;
-     block cua ket qua trung gian suy tu (cardinality * width) -> _blocks().
-  2. Cost la TICH LUY: cost(node) = cost(cac con) + cost cuc bo cua node.
-     Nho vay DP so sanh tong cost ca subplan, khong so cost le tung node.
 """
 
 import math
@@ -37,6 +31,7 @@ class CostModel:
         """Block nested loop: cuc bo = b_l + b_l * b_r."""
         b_left, b_right = self._blocks(left), self._blocks(right)
         cost = left.est_cost + right.est_cost + (b_left + b_left * b_right)
+
         return cost, out_cardinality, left.est_width + right.est_width
 
     def hash_join(
@@ -71,4 +66,5 @@ class CostModel:
         Bang goc va ket qua trung gian dung chung cong thuc: b = ceil(card * width / BLOCK).
         Day la ly do PhysicalPlan phai luu est_width.
         """
+
         return max(1, math.ceil(plan.est_cardinality * plan.est_width / BLOCK_SIZE))

@@ -14,7 +14,7 @@ from .boundnode import (
     BoundSelectStmt,
     BoundSubquery,
     BoundTableRef,
-    BoundStmt
+    BoundStmt,
 )
 from .sql_ast import (
     BinaryExp,
@@ -29,11 +29,13 @@ from .sql_ast import (
     Stmt,
     String,
     TableRef,
+    Subquery,
 )
 
 
 class BindingException(Exception):
     """Lỗi khi binding"""
+
     pass
 
 
@@ -82,7 +84,7 @@ class Binder:
 
     def bind_expression(self, exp: Exp) -> BoundExp:
         if isinstance(exp, Identifier):
-            return self._resolve_name(exp.value,exp.table)
+            return self._resolve_name(exp.value, exp.table)
 
         elif isinstance(exp, ColumnsRef):
             return self._resolve_name(exp.column_name)
@@ -101,11 +103,11 @@ class Binder:
         elif isinstance(exp, BinaryExp):
             return self._bind_binary(exp)
 
-        elif isinstance(exp, SelectStmt):
+        elif isinstance(exp, Subquery):
             """
             handle trước ví dụ scalar subquery
             """
-            bound_sub = self.bind_select(exp)
+            bound_sub = self.bind_select(exp.select)
             if len(bound_sub.columns) != 1:
                 raise BindingException  # phải trả đúng một cột
             return BoundSubquery(
@@ -150,7 +152,7 @@ class Binder:
             return BoundColumnsRef(col.column_type, col.feature, col, correlate_depth=0)
         depth = 1
         for parent_scope in reversed(self.old_scope):
-            col = self._find_column_in_scope(parent_scope, name,qualifier)
+            col = self._find_column_in_scope(parent_scope, name, qualifier)
             if col:
                 return BoundColumnsRef(
                     col.column_type, col.feature, col, correlate_depth=depth
@@ -177,6 +179,11 @@ class Binder:
             res_type = left.data_type if left.data_type == right.data_type else "float"
             return BoundBinaryExp(data_type=res_type, op=exp.op, left=left, right=right)
 
+        elif exp.op in {"AND"}:
+            return BoundBinaryExp(
+                data_type=left.data_type, op=exp.op, left=left, right=right
+            )
+
         raise BindingException
 
     def _bind_join(self, table: JoinExp):
@@ -192,7 +199,5 @@ class Binder:
     def _bind_base_table(self, table_name: str):
         if not self.catalog.table_exist(table_name):
             raise BindingException
-        table_info = self.catalog.get_table_info(
-            table_name
-        )
+        table_info = self.catalog.get_table_info(table_name)
         return BoundTableRef(table_name, table_info), {table_name: table_info}
