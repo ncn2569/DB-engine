@@ -1,0 +1,234 @@
+// ============================================================
+// GHI CHU:
+//   - Chua ho tro comment: '-- ...' va '/* ... */'.
+//   - Chua ho tro nhay don '...' va escape trong string.
+//   - Chua ho tro backtick identifier: `ten cot`.
+//   - Chua co toan tu '%', khong co keyword CRUD (INSERT/UPDATE/
+//     DELETE...), khong co IN/IS/LIKE/BETWEEN/NULL...
+// ============================================================
+
+SELECT : S E L E C T ;
+FROM   : F R O M ;
+WHERE  : W H E R E ;
+AS     : A S ;
+JOIN   : J O I N ;
+ON     : O N ;
+AND    : A N D ;
+OR     : O R ;
+NOT    : N O T ;
+LIMIT  : L I M I T ;
+OFFSET : O F F S E T ;
+DISTINCT : D I S T I N C T ;
+GROUP    : G R O U P ;
+BY       : B Y ;
+HAVING   : H A V I N G ;
+ORDER    : O R D E R ;
+ASC      : A S C ;
+DESC     : D E S C ;
+
+GTE : '>=' ;
+LTE : '<=' ;
+NEQ : '!=' | '<>' ;
+EQ  : '=' ; 
+GT  : '>' ;
+LT  : '<' ;
+
+PLUS  : '+' ;
+MINUS : '-' ;
+STAR  : '*' ;
+SLASH : '/' ;
+
+LP        : '(' ;
+RP        : ')' ;
+COMMA     : ',' ;
+DOT       : '.' ;
+SEMICOLON : ';' ;
+
+
+STRING : '"' ~["]* '"' ;
+
+NUMBER : DIGIT+ ('.' DIGIT*)? ;
+
+
+IDENTIFIER : (LETTER | '_') (LETTER | DIGIT | '_')* ;
+
+WS : [ \t\r\n]+ -> skip ;
+
+fragment DIGIT  : [0-9] ;
+fragment LETTER : [a-zA-Z] ;
+
+// keyword case-insensitive
+fragment A : [aA] ; fragment B : [bB] ; fragment C : [cC] ;
+fragment D : [dD] ; fragment E : [eE] ; fragment F : [fF] ;
+fragment G : [gG] ; fragment H : [hH] ; fragment I : [iI] ;
+fragment J : [jJ] ; fragment K : [kK] ; fragment L : [lL] ;
+fragment M : [mM] ; fragment N : [nN] ; fragment O : [oO] ;
+fragment P : [pP] ; fragment Q : [qQ] ; fragment R : [rR] ;
+fragment S : [sS] ; fragment T : [tT] ; fragment U : [uU] ;
+fragment V : [vV] ; fragment W : [wW] ; fragment X : [xX] ;
+fragment Y : [yY] ; fragment Z : [zZ] ;
+
+
+
+
+
+// A. CAU TRUC CAU LENH (chi SELECT; CRUD chua co )
+
+// epsilon = rong (khong sinh gi)
+
+query        -> select_stmt semi_opt EOF
+
+semi_opt     -> epsilon
+              | SEMICOLON
+
+//   SELECT [DISTINCT] list FROM src [WHERE] [GROUP BY] [HAVING] [ORDER BY] [LIMIT]
+select_stmt  -> SELECT distinct_opt select_list
+                FROM from_clause
+                where_opt
+                group_opt
+                having_opt
+                order_opt
+                limit_opt
+
+distinct_opt -> epsilon
+              | DISTINCT
+
+where_opt    -> epsilon
+              | WHERE expr
+
+group_opt    -> epsilon
+              | GROUP BY group_list
+group_list   -> expr group_list_tail
+group_list_tail -> epsilon
+              | COMMA expr group_list_tail
+
+
+having_opt   -> epsilon
+              | HAVING expr
+
+order_opt    -> epsilon
+              | ORDER BY order_list
+order_list   -> order_item order_list_tail
+order_list_tail -> epsilon
+              | COMMA order_item order_list_tail
+order_item   -> expr direction_opt
+direction_opt -> epsilon
+              | ASC
+              | DESC
+
+limit_opt    -> epsilon
+              | limit_clause
+
+
+//   LIMIT count [OFFSET offset]   -> count truoc, offset tuy chon
+//   LIMIT offset , count          -> kieu MySQL: offset truoc roi count
+//   (canh bao: hai dang dao thu tu y nghia cua so dau tien -> xu ly ky o
+//    tang implement; count/offset phai la so nguyen khong am.)
+limit_clause -> LIMIT NUMBER offset_opt
+              | LIMIT NUMBER COMMA NUMBER
+offset_opt   -> epsilon
+              | OFFSET NUMBER
+
+// B. SELECT LIST
+
+
+select_list      -> select_item select_list_tail
+select_list_tail -> epsilon
+                  | COMMA select_item select_list_tail
+
+//   vd tuong minh: SELECT a AS x ... / FROM users AS u
+//   vd ngam:       SELECT a x    ... / FROM users u
+select_item      -> expr alias_opt
+alias_opt        -> epsilon
+                  | AS IDENTIFIER
+                  | IDENTIFIER
+
+
+// C. FROM + JOIN
+//    JOIN hien chi INNER (lexer chua co LEFT/RIGHT).
+//    Chuoi JOIN long nhau trai (left-nested) o tang implement.
+
+from_clause   -> table_ref join_chain
+join_chain    -> epsilon
+               | JOIN table_ref ON expr join_chain
+
+table_ref     -> table_primary alias_opt
+
+// subquery duoc phep trong FROM (derived table).
+// derived table nen BAT BUOC co alias (MySQL)
+
+table_primary -> IDENTIFIER
+               | LP select_stmt RP
+
+
+// D. BIEU THUC + DO UU TIEN (phan cot loi)
+//    Xep tang tu UU TIEN THAP -> CAO. Tang cang thap nam ngoai.
+//    Cac rule nhi phan viet dang DE QUY TRAI de dien ta
+//    KET HOP TRAI (left-associative): "1 - 2 - 3" = "(1-2)-3".
+
+expr           -> or_expr
+
+or_expr        -> or_expr OR and_expr
+                | and_expr
+
+and_expr       -> and_expr AND not_expr
+                | not_expr
+
+// NOT la don nguyen (unary), ket hop phai: NOT NOT x = NOT (NOT x)
+not_expr       -> NOT not_expr
+                | comparison
+
+// so sanh KET HOP TRAI, cho phep chuoi "a = b = c" = "(a=b)=c".
+
+comparison     -> comparison comp_op additive
+                | additive
+comp_op        -> EQ | NEQ | LT | GT | LTE | GTE
+
+additive       -> additive PLUS multiplicative
+                | additive MINUS multiplicative
+                | multiplicative
+
+multiplicative -> multiplicative STAR unary
+                | multiplicative SLASH unary
+                | unary
+
+// dau tru don nguyen: "-x", "- -x"
+unary          -> MINUS unary
+                | primary
+
+
+// E. PRIMARY 
+//    Nhap nhang can LOOKAHEAD khi code:
+//    - Sau IDENTIFIER: peek LP  -> ham (func_call);
+//                      peek DOT -> cot co qualifier (table.col);
+//                      con lai  -> cot tron.
+//    - Sau LP: peek SELECT -> subquery; con lai -> gom nhom bieu thuc.
+
+// subquery cung xuat hien trong bieu thuc.
+primary     -> NUMBER
+             | STRING
+             | STAR                 // Star (SELECT *, count(*))
+             | column_ref
+             | func_call
+             | LP expr RP           // gom nhom
+             | LP select_stmt RP    // subquery long (nested select)
+
+column_ref  -> IDENTIFIER
+             | IDENTIFIER DOT IDENTIFIER   // table.col
+
+// func_call gom CA ham vo huong (scalar: concat, upper...) LAN ham
+// aggregate (COUNT/SUM/AVG/MIN/MAX). Ve CU PHAP chung giong het nhau;
+// "tinh aggregate" duoc xac dinh o BINDER theo TEN ham, KHONG phai o
+// parser -> grammar khong tach rieng aggregate.
+//   - COUNT(*)          : STAR da la primary nen arg_list nhan duoc.
+//   - COUNT(DISTINCT x) : nhanh DISTINCT o duoi (kieu MySQL).
+func_call   -> IDENTIFIER LP func_args RP
+
+func_args   -> epsilon
+             | arg_list
+             | DISTINCT arg_list
+
+arg_list    -> expr arg_tail
+arg_tail    -> epsilon
+             | COMMA expr arg_tail
+

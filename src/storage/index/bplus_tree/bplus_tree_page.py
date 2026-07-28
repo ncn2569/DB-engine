@@ -10,7 +10,6 @@ Layout header chung (little-endian, 18 byte), đặt ở đầu MỌI B+Tree pag
 |--------|------------------|------|------------------------------------------------|
 | 0      | page_type        | 1    | PageType.BPLUS_TREE_INTERNAL_PAGE / LEAF_PAGE   |
 | 1      | page_id          | 4    | tự mô tả (self-describing)                      |
-| 5      | is_leaf          | 1    | 1 = leaf node, 0 = internal node                 |
 | 6      | parent_page_id   | 4    | INVALID_PAGE_ID nếu là root                      |
 | 10     | num_keys         | 2    | số key hiện có trong node                        |
 | 12     | num_key_columns  | 2    | số cột tạo thành key (hỗ trợ composite key)       |
@@ -30,10 +29,8 @@ import bisect
 from storage.page.page import Page
 from storage.constants import MAX_KEY_SIZE
 
-BASE_HEADER_FORMAT = "<BiBiHHi"
-BASE_HEADER_SIZE = struct.calcsize(BASE_HEADER_FORMAT)  # = 17 bytes
-
-
+BASE_HEADER_FORMAT = "<BiiHHi"
+BASE_HEADER_SIZE = struct.calcsize(BASE_HEADER_FORMAT)  # 17 bytes
 class BPlusTreePage:
     """
     Không dùng trực tiếp - InternalPage và LeafPage kế thừa class này.
@@ -41,7 +38,6 @@ class BPlusTreePage:
     Attributes:
         page (Page): buffer thô chứa dữ liệu.
         page_id (int)
-        is_leaf (bool)
         parent_page_id (int)
         num_keys (int)
         num_key_columns (int): số cột trong composite key.
@@ -58,7 +54,6 @@ class BPlusTreePage:
         (
             page_type,
             page_id,
-            is_leaf_raw,
             parent_page_id,
             num_keys,
             num_key_columns,
@@ -67,7 +62,6 @@ class BPlusTreePage:
 
         self.page_type = page_type
         self.page_id = page_id
-        self.is_leaf = bool(is_leaf_raw)
         self.parent_page_id = parent_page_id
         self.num_keys = num_keys
         self.num_key_columns = num_key_columns
@@ -79,7 +73,6 @@ class BPlusTreePage:
             BASE_HEADER_FORMAT,
             self.page_type,
             self.page_id,
-            1 if self.is_leaf else 0,
             self.parent_page_id,
             self.num_keys,
             self.num_key_columns,
@@ -141,6 +134,5 @@ class BPlusTreePage:
     def __repr__(self) -> str:
         return (
             f"{self.__class__.__name__}(page_id={self.page_id}, "
-            f"is_leaf={self.is_leaf}, num_keys={self.num_keys}, "
             f"parent_page_id={self.parent_page_id})"
         )

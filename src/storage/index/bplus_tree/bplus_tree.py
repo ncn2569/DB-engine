@@ -18,7 +18,7 @@ from storage.index.bplus_tree.leaf_page import LeafPage
 from storage.index.bplus_tree.internal_page import InternalPage
 from storage.index.bplus_tree.key_codec import KeyCodec
 from storage.record.rid import RID
-from storage.constants import INVALID_PAGE_ID
+from storage.constants import INVALID_PAGE_ID, PageType
 from storage.errors import StorageError
 
 
@@ -382,7 +382,7 @@ class BPlusTree:
         while True:
             path.append(current_id)
             node = self._fetch_node(current_id)
-            if node.is_leaf:
+            if node.page_type == PageType.BPLUS_TREE_LEAF_PAGE:
                 self._unpin(current_id, False)
                 return path
             child_index = node.find_child_index(key)
@@ -391,12 +391,20 @@ class BPlusTree:
             current_id = child_id
 
     def _fetch_node(self, page_id: int):
-        """Fetch và tự động bọc đúng loại node (Leaf hoặc Internal) dựa vào flag is_leaf."""
+        """Fetch và bọc page thành LeafPage hoặc InternalPage dựa vào page_type."""
         page = self.buffer_pool_manager.fetch_page(page_id)
         probe = BPlusTreePage(page)
-        if probe.is_leaf:
+
+        if probe.page_type == PageType.BPLUS_TREE_LEAF_PAGE:
             return LeafPage(page)
-        return InternalPage(page)
+
+        if probe.page_type == PageType.BPLUS_TREE_INTERNAL_PAGE:
+            return InternalPage(page)
+
+        self._unpin(page_id, False)
+        raise StorageError(
+            f"Page {page_id} không phải B+Tree page: page_type={probe.page_type}"
+        )
 
     def _fetch_leaf(self, page_id: int) -> LeafPage:
         page = self.buffer_pool_manager.fetch_page(page_id)

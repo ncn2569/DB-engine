@@ -1,27 +1,3 @@
-"""
-key_codec.py
-Encode/decode giá trị key của B+Tree thành bytes có độ dài CỐ ĐỊNH, theo
-kiểu "order-preserving binary encoding": nếu value_a < value_b (theo nghĩa
-logic của kiểu dữ liệu) thì encode(value_a) < encode(value_b) khi so sánh
-bytes thô (memcmp). Nhờ vậy B+Tree chỉ cần so sánh bytes, không cần decode
-để biết thứ tự - giúp code node đơn giản và nhanh hơn.
-
-Composite key (nhiều cột) được hỗ trợ bằng cách NỐI các phần encode của
-từng cột lại, mỗi cột chiếm đúng MAX_KEY_SIZE byte:
-
-    encoded_key = encode(col_0) + encode(col_1) + ... + encode(col_n)
-
-Vì mỗi phần có độ dài cố định và tự nó order-preserving, việc nối chuỗi
-theo đúng thứ tự cột vẫn giữ tính order-preserving cho toàn bộ tuple
-(so sánh bytes tương đương so sánh tuple theo thứ tự từ điển).
-
-GIỚI HẠN: VARCHAR bị cắt bớt (truncate) nếu dài hơn MAX_KEY_SIZE byte khi
-encode dưới dạng UTF-8. Đây là đánh đổi để giữ kích thước entry trong
-B+Tree page cố định, đơn giản hoá việc tính offset. Nếu cần hỗ trợ khoá
-VARCHAR dài, cần MAX_KEY_SIZE lớn hơn hoặc thiết kế lại thành variable-length
-entry (phức tạp hơn nhiều).
-"""
-
 import struct
 
 from storage.record.schema import ColumnType

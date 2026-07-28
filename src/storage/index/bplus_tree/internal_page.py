@@ -59,7 +59,6 @@ class InternalPage(BPlusTreePage):
             BASE_HEADER_FORMAT,
             PageType.BPLUS_TREE_INTERNAL_PAGE,
             page.page_id,
-            0,  # is_leaf = False
             INVALID_PAGE_ID,  # parent_page_id
             0,  # num_keys
             num_key_columns,
